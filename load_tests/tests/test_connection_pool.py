@@ -131,6 +131,7 @@ class ConnectionPoolTests(unittest.TestCase):
             def close(self):raise RuntimeError("Injected cursor-close failure")
         class Connection:
             def cursor(self,*args):return Cursor()
+            def rollback(self):pass
             def close(self):closed.append(True)
         namespace={"get_game_connection":Connection,"request":SimpleNamespace(json={}),
                    "jsonify":lambda data:data,
@@ -142,7 +143,7 @@ class ConnectionPoolTests(unittest.TestCase):
             for node in functions:
                 if node.name.startswith("_"):continue
                 with self.subTest(handler=node.name),patch("builtins.print"):
-                    namespace['request'].json = {'sessionId': 1234, 'expectedRound': 0} if node.name == 'advanceSession' else {}
+                    namespace['request'].json = {'sessionId': 1234, 'expectedRound': 0, 'name': 'Host', 'color': 'blue', 'joinCode': 1234}
                     before=len(closed)
                     try:namespace[node.name]()
                     except RuntimeError as exc:

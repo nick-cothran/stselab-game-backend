@@ -50,7 +50,6 @@ class GameCorrectnessTests(unittest.TestCase):
                 row = self.backend.db.execute(f'SELECT Id FROM {table} WHERE Id = ?', (str(player),)).fetchone()
                 self.assertIsNotNone(row, f'{table} missing player')
 
-    @known_issue
     def test_host_accepts_apostrophes_and_preserves_name(self):
         data = registration(random.Random(1), 'test', 0)
         data['name'] = "O'Brien"
@@ -59,7 +58,6 @@ class GameCorrectnessTests(unittest.TestCase):
         row = self.backend.db.execute('SELECT Name FROM PlayerBrief WHERE Id = ?', (str(result['playerId']),)).fetchone()
         self.assertEqual(row['Name'], data['name'])
 
-    @known_issue
     def test_failed_host_registration_does_not_leave_a_session(self):
         self.backend.db.execute("CREATE TRIGGER fail_player_information BEFORE INSERT ON PlayerInformation BEGIN SELECT RAISE(ABORT, 'injected failure'); END")
         result = self.client.post('/player/host', json=registration(random.Random(1), 'test', 0)).get_json()
@@ -67,7 +65,6 @@ class GameCorrectnessTests(unittest.TestCase):
         self.assertEqual(self.backend.db.execute('SELECT COUNT(*) FROM Session').fetchone()[0], 0)
         self.assertEqual(self.backend.db.execute('SELECT COUNT(*) FROM PlayerBrief').fetchone()[0], 0)
 
-    @known_issue
     def test_join_accepts_quotes_and_preserves_registration_answers(self):
         host = self.register_host()
         data = registration(random.Random(2), 'test', 1)
@@ -77,7 +74,6 @@ class GameCorrectnessTests(unittest.TestCase):
         row = self.backend.db.execute('SELECT ParticipationReason FROM PlayerInformation WHERE Id = ?', (str(result['playerId']),)).fetchone()
         self.assertEqual(row['ParticipationReason'], data['participationReason'])
 
-    @known_issue
     def test_failed_join_does_not_leave_a_lobby_player(self):
         host = self.register_host()
         self.backend.db.execute("CREATE TRIGGER fail_player_information BEFORE INSERT ON PlayerInformation BEGIN SELECT RAISE(ABORT, 'injected failure'); END")
@@ -88,7 +84,6 @@ class GameCorrectnessTests(unittest.TestCase):
         count = self.backend.db.execute('SELECT COUNT(*) FROM PlayerBrief WHERE SessionId = ?', (host['joinCode'],)).fetchone()[0]
         self.assertEqual(count, 1)
 
-    @known_issue
     def test_golf_reasoning_preserves_apostrophes(self):
         host = self.register_host()
         data = self.golf_result(host['playerId'], "The player's choice is better")
@@ -97,7 +92,6 @@ class GameCorrectnessTests(unittest.TestCase):
         row = self.backend.db.execute('SELECT Reasoning FROM RoundResult WHERE PlayerId = ?', (str(host['playerId']),)).fetchone()
         self.assertEqual(row['Reasoning'], data['reasoning'])
 
-    @known_issue
     def test_dice_reasoning_preserves_apostrophes(self):
         host = self.register_host()
         data = {'playerId': str(host['playerId']), 'onboarding': True, 'd6': 2,

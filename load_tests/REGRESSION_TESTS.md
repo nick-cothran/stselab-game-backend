@@ -12,6 +12,7 @@ From Git Bash, starting in the workspace root:
 cd backend &&
 PYTHONPATH=load_tests/tests ./load_tests/.venv/Scripts/python.exe -B -m unittest \
   test_game_correctness test_game_workflow_regression test_mysql_game_integration \
+  test_mysql_design_process_integration test_parameterized_queries \
   test_batched_queries test_guarded_polling test_connection_pool &&
 cd ../frontend && npm test -- --watchAll=false --runInBand
 ```
@@ -55,7 +56,8 @@ password in shell history, then run the suite:
 export STSE_TEST_MYSQL=1 STSE_TEST_MYSQL_USER=root
 read -r -s -p 'Local MySQL password: ' STSE_TEST_MYSQL_PASSWORD; echo
 export STSE_TEST_MYSQL_PASSWORD
-PYTHONPATH=load_tests/tests ./load_tests/.venv/Scripts/python.exe -B -m unittest -v test_mysql_game_integration
+PYTHONPATH=load_tests/tests ./load_tests/.venv/Scripts/python.exe -B -m unittest -v \
+  test_mysql_game_integration test_mysql_design_process_integration
 unset STSE_TEST_MYSQL_PASSWORD STSE_TEST_MYSQL_USER STSE_TEST_MYSQL
 ```
 

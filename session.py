@@ -45,15 +45,17 @@ def sessionStatus():
         cursor = db.cursor(pymysql.cursors.DictCursor)
 
         # Save information about session itself
-        sqlString = f"SELECT * FROM Session WHERE JoinCode = '{sessionId}'"
-        cursor.execute(sqlString)
+        sqlString = 'SELECT * FROM Session WHERE JoinCode = %s'
+        sqlParams = (str(sessionId),)
+        cursor.execute(sqlString, sqlParams)
         session = cursor.fetchone()
         if session is None:
             return jsonify({"error": "Session not found"})
         
         # Checking that player is still in their current session (they may have been kicked by host)
-        sqlString = f"SELECT * FROM PlayerBrief WHERE Id = '{playerId}'"
-        cursor.execute(sqlString)
+        sqlString = 'SELECT * FROM PlayerBrief WHERE Id = %s'
+        sqlParams = (str(playerId),)
+        cursor.execute(sqlString, sqlParams)
         player = cursor.fetchone()
         if player and str(player['SessionId']) != str(sessionId):
             return jsonify({"error": "Player not in session"})
@@ -86,15 +88,17 @@ def playersInSession():
         cursor = db.cursor(pymysql.cursors.DictCursor)
 
         # Save information about session itself
-        sqlString = f"SELECT * FROM Session WHERE JoinCode = '{sessionId}'"
-        cursor.execute(sqlString)
+        sqlString = 'SELECT * FROM Session WHERE JoinCode = %s'
+        sqlParams = (str(sessionId),)
+        cursor.execute(sqlString, sqlParams)
         session = cursor.fetchone()
         if session is None:
             return jsonify({"error": "Session not found"})
 
         # Check that players exist with matching sessionId
-        sqlString = f"SELECT * FROM PlayerBrief WHERE SessionId = '{sessionId}'"
-        cursor.execute(sqlString)
+        sqlString = 'SELECT * FROM PlayerBrief WHERE SessionId = %s'
+        sqlParams = (str(sessionId),)
+        cursor.execute(sqlString, sqlParams)
         players = cursor.fetchall()
         if not players:
             return jsonify({"error": "Players not found"})
@@ -141,16 +145,18 @@ def endSession():
         cursor = db.cursor(pymysql.cursors.DictCursor)
 
         # Save information about session itself
-        sqlString = f"SELECT * FROM Session WHERE JoinCode = '{sessionId}'"
-        cursor.execute(sqlString)
+        sqlString = 'SELECT * FROM Session WHERE JoinCode = %s'
+        sqlParams = (str(sessionId),)
+        cursor.execute(sqlString, sqlParams)
         session = cursor.fetchone()
         if session is None:
             return jsonify({"error": "Session not found"})
         
         # Update the end date of the session
         # Uses UTC date by putting CURRENT_TIMESTAMP() in the query
-        sqlString = f"UPDATE Session SET EndDate = CURRENT_TIMESTAMP() WHERE JoinCode = '{sessionId}'"
-        cursor.execute(sqlString)
+        sqlString = 'UPDATE Session SET EndDate = CURRENT_TIMESTAMP() WHERE JoinCode = %s'
+        sqlParams = (str(sessionId),)
+        cursor.execute(sqlString, sqlParams)
         db.commit()
 
         return jsonify({"success": True})
@@ -181,15 +187,17 @@ def jumpToArmMission():
         cursor = db.cursor(pymysql.cursors.DictCursor)
 
         # Ensure session exists
-        sqlString = f"SELECT * FROM Session WHERE JoinCode = '{sessionId}'"
-        cursor.execute(sqlString)
+        sqlString = 'SELECT * FROM Session WHERE JoinCode = %s'
+        sqlParams = (str(sessionId),)
+        cursor.execute(sqlString, sqlParams)
         session = cursor.fetchone()
         if session is None:
             return jsonify({"error": "Session not found"})
         
         mechanicalArmStartingRoundNumber = 11 # IMPORTANT!! Update this if the round number ever changes on the FE
-        sqlString = f"UPDATE Session SET Round = '{mechanicalArmStartingRoundNumber}' WHERE JoinCode = '{sessionId}'"
-        cursor.execute(sqlString)
+        sqlString = 'UPDATE Session SET Round = %s WHERE JoinCode = %s'
+        sqlParams = (str(mechanicalArmStartingRoundNumber), str(sessionId))
+        cursor.execute(sqlString, sqlParams)
         db.commit()
 
         return jsonify({"success": True, "round": session['Round'] + 1})
@@ -254,8 +262,9 @@ def roundResults():
         cursor = db.cursor(pymysql.cursors.DictCursor)
         
         # Check that players exist with matching sessionId
-        sqlString = f"SELECT * FROM PlayerBrief WHERE SessionId = '{sessionId}'"
-        cursor.execute(sqlString)
+        sqlString = 'SELECT * FROM PlayerBrief WHERE SessionId = %s'
+        sqlParams = (str(sessionId),)
+        cursor.execute(sqlString, sqlParams)
         players = cursor.fetchall()
         if not players:
             return jsonify({"error": "Players not found"})
@@ -307,8 +316,9 @@ def finalResults():
         cursor = db.cursor(pymysql.cursors.DictCursor)
         
         # Check that players exist with matching sessionId
-        sqlString = f"SELECT * FROM PlayerBrief WHERE SessionId = '{sessionId}'"
-        cursor.execute(sqlString)
+        sqlString = 'SELECT * FROM PlayerBrief WHERE SessionId = %s'
+        sqlParams = (str(sessionId),)
+        cursor.execute(sqlString, sqlParams)
         players = cursor.fetchall()
         if not players:
             return jsonify({"error": "Players not found"})
@@ -364,8 +374,9 @@ def armRoundResults():
         cursor = db.cursor(pymysql.cursors.DictCursor)
         
         # Check that players exist with matching sessionId
-        sqlString = f"SELECT * FROM PlayerBrief WHERE SessionId = '{sessionId}'"
-        cursor.execute(sqlString)
+        sqlString = 'SELECT * FROM PlayerBrief WHERE SessionId = %s'
+        sqlParams = (str(sessionId),)
+        cursor.execute(sqlString, sqlParams)
         players = cursor.fetchall()
         if not players:
             return jsonify({"error": "Players not found"})
@@ -417,8 +428,9 @@ def armFinalResults():
         cursor = db.cursor(pymysql.cursors.DictCursor)
         
         # Check that players exist with matching sessionId
-        sqlString = f"SELECT * FROM PlayerBrief WHERE SessionId = '{sessionId}'"
-        cursor.execute(sqlString)
+        sqlString = 'SELECT * FROM PlayerBrief WHERE SessionId = %s'
+        sqlParams = (str(sessionId),)
+        cursor.execute(sqlString, sqlParams)
         players = cursor.fetchall()
         if not players:
             return jsonify({"error": "Players not found"})
@@ -471,8 +483,9 @@ def surveysSubmitted():
         cursor = db.cursor(pymysql.cursors.DictCursor)
         
         # Check that players exist with matching sessionId
-        sqlString = f"SELECT * FROM PlayerBrief WHERE SessionId = '{sessionId}'"
-        cursor.execute(sqlString)
+        sqlString = 'SELECT * FROM PlayerBrief WHERE SessionId = %s'
+        sqlParams = (str(sessionId),)
+        cursor.execute(sqlString, sqlParams)
         players = cursor.fetchall()
         if not players:
             return jsonify({"error": "Players not found"})

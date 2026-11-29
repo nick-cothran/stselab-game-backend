@@ -121,6 +121,46 @@ class MySQLGameIntegrationTests(unittest.TestCase):
         after = self.rows('SELECT COUNT(*) FROM PlayerBrief WHERE SessionId = %s', (host['joinCode'],))[0][0]
         self.assertEqual(after, before)
 
+    def test_failed_host_leaves_no_session_or_player(self):
+        before_sessions = self.rows('SELECT COUNT(*) FROM Session')[0][0]
+        before_players = self.rows('SELECT COUNT(*) FROM PlayerBrief')[0][0]
+        data = registration(random.Random(7), 'mysql', 0)
+        data['university'] = 'X' * 300
+        result = self.client.post('/player/host', json=data).get_json()
+        self.assertFalse(result.get('success'), result)
+        self.assertEqual(self.rows('SELECT COUNT(*) FROM Session')[0][0], before_sessions)
+        self.assertEqual(self.rows('SELECT COUNT(*) FROM PlayerBrief')[0][0], before_players)
+
+    def test_special_characters_and_sql_payload_are_saved_as_text(self):
+        data = registration(random.Random(4), 'mysql', 0)
+        data['name'] = "Zoë O'Brien; --" + chr(92)
+        data['participationReason'] = "'); DROP TABLE PlayerBrief; --"
+        result = self.client.post('/player/host', json=data).get_json()
+        self.assertTrue(result.get('success'), result)
+        rows = self.rows('SELECT Name, ParticipationReason FROM PlayerInformation WHERE Id = %s', (str(result['playerId']),))
+        self.assertEqual(rows[0], (data['name'], data['participationReason']))
+        self.assertGreaterEqual(self.rows('SELECT COUNT(*) FROM PlayerBrief')[0][0], 1)
+
+    def test_game_submissions_preserve_special_text_and_null_solvers(self):
+        host = self.host()
+        answer = "Player's choice; -- \\ path"
+        payload = {'playerId': str(host['playerId']), 'round': 6, 'shots': 4, 'cost': 100,
+                   'solverOne': 1, 'solverTwo': None, 'solverThree': None, 'architecture': 'h',
+                   'score': 42, 'customPerformanceWeight': 50, 'reasoning': answer}
+        result = self.client.post('/player/roundResult', json=payload).get_json()
+        self.assertTrue(result.get('success'), result)
+        row = self.rows('SELECT Reasoning, SolverOne, SolverTwo, SolverThree FROM RoundResult WHERE PlayerId = %s', (str(host['playerId']),))[0]
+        self.assertEqual(row, (answer, 1, None, None))
+
+    def test_player_id_injection_cannot_write_another_players_result(self):
+        host = self.host()
+        payload = {'playerId': "' OR '1'='1", 'round': 6, 'shots': 4, 'cost': 100,
+                   'solverOne': 1, 'architecture': 'h', 'score': 42,
+                   'customPerformanceWeight': 50, 'reasoning': 'test'}
+        result = self.client.post('/player/roundResult', json=payload).get_json()
+        self.assertFalse(result.get('success'), result)
+        self.assertEqual(self.rows('SELECT COUNT(*) FROM RoundResult WHERE PlayerId = %s', (str(host['playerId']),))[0][0], 0)
+
     def test_concurrent_golf_retries_create_one_result(self):
         host = self.host()
         payload = {'playerId': str(host['playerId']), 'round': 6, 'shots': 4, 'cost': 100,
