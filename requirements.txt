@@ -3,7 +3,6 @@ gunicorn
 Werkzeug==2.2.2
 flask-cors
 requests
-pyodbc
 python-dotenv
 PyMySQL
 Flask-Mail
