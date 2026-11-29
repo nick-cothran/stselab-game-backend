@@ -732,7 +732,7 @@ class GameUser(HttpUser):
             self.post("session/jumptoarmmission",sessionId=self.session.join_code)
             expected=11  # Handler returns 1 here; frontend ignores that value.
         else:
-            self.post("session/advance",sessionId=self.session.join_code)
+            self.post("session/advance",sessionId=self.session.join_code,expectedRound=stage)
             expected=stage+1
         self.session.transitions.append({"from":stage,"to":expected,"elapsed":time.monotonic()-self.session.started})
         self.note("host_advance",expected_round=expected)

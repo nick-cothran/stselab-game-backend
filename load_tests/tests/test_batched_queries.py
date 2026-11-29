@@ -120,6 +120,7 @@ class BatchedQueryTests(unittest.TestCase):
                Cost=8,Architecture="h",Score=9)
         insert(self.backend.db,"DiceResult",PlayerId=player_id,Onboarding=1)
         insert(self.backend.db,"FreeRoamSurvey",PlayerId=player_id,Drive=1)
+        self.backend.db.commit()
         for endpoint in ENDPOINTS:
             with self.subTest(endpoint=endpoint):
                 self.backend.queries.clear()
@@ -155,6 +156,7 @@ class BatchedQueryTests(unittest.TestCase):
                Grams=7,Cost=8,Architecture="h",Score=9)
         insert(self.backend.db,"DiceResult",PlayerId="PLAYER-LOWER",Onboarding=1)
         insert(self.backend.db,"FreeRoamSurvey",PlayerId="PLAYER-LOWER",Drive=1)
+        self.backend.db.commit()
         for endpoint in ENDPOINTS:
             with self.subTest(endpoint=endpoint):
                 body=self.client.post("/session/"+endpoint,json={

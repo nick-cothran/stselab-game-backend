@@ -41,7 +41,6 @@ from workflow import WorkflowError
 from locust.env import Environment
 
 OUTPUT=ROOT/"results"/("verification-"+datetime.now().strftime("%Y%m%dT%H%M%S%f"))
-OUTPUT.mkdir(parents=True)
 
 
 class BackendAdapter:
@@ -77,6 +76,9 @@ class BackendAdapter:
                 if parameters is not None:
                     return self.raw.execute(sql.replace("%s","?"),parameters)
                 return self.raw.execute(sql)
+            @property
+            def rowcount(self):
+                return self.raw.rowcount
             def fetchone(self):
                 row=self.raw.fetchone()
                 return dict(row) if row else None
@@ -92,8 +94,11 @@ class BackendAdapter:
                 return Cursor()
             def commit(self):
                 outer.db.commit()
+            def rollback(self):
+                outer.db.rollback()
             def close(self):
-                pass  # Preserve the single in-memory test database.
+                # Preserve the database while modeling pooled-connection rollback.
+                outer.db.rollback()
 
         def next_uuid():
             outer.counter+=1
@@ -157,6 +162,7 @@ class BackendAdapter:
 
 
 def run_case(name,scenario="full",**kwargs):
+    OUTPUT.mkdir(parents=True, exist_ok=True)
     adapter=BackendAdapter(failure=kwargs.get("failure"),status_delay=kwargs.get("status_delay",0))
     folder=OUTPUT/name
     configuration=OUTPUT/(name+"-config.json")

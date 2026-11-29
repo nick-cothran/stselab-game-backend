@@ -204,35 +204,29 @@ def jumpToArmMission():
             if db is not None:
                 db.close()
     
-# Moves session to the next round, only host can call this
-# Will update the round number, and the EndDate if the last round has been played
+# Advance only the round the host saw, so retries cannot skip a round.
 def advanceSession():
+    db = None
+    cursor = None
     try:
-        db = None
-        cursor = None
-        db = get_game_connection()
-        
-        # First check that required data is in request, must have valid sessionId
-        # I have decided on using round number to determine position in the game. 
-        data = request.json
+        data = request.json or {}
         sessionId = data.get('sessionId')
-
-        # Create cursor to perform SQL operations on VTMySQL DB
+        expectedRound = data.get('expectedRound')
+        if not sessionId or type(expectedRound) is not int or expectedRound < 0:
+            return jsonify({"error": "A session ID and a valid expected round are required"})
+        db = get_game_connection()
         cursor = db.cursor(pymysql.cursors.DictCursor)
-
-        # Ensure session exists
-        sqlString = f"SELECT * FROM Session WHERE JoinCode = '{sessionId}'"
-        cursor.execute(sqlString)
+        cursor.execute("UPDATE Session SET Round = Round + 1 WHERE JoinCode = %s AND Round = %s",
+                       (sessionId, expectedRound))
+        updated = cursor.rowcount == 1
+        cursor.execute("SELECT Round FROM Session WHERE JoinCode = %s", (sessionId,))
         session = cursor.fetchone()
+        db.commit()
         if session is None:
             return jsonify({"error": "Session not found"})
-        
-        newRoundNumber = session['Round'] + 1
-        sqlString = f"UPDATE Session SET Round = '{newRoundNumber}' WHERE JoinCode = '{sessionId}'"
-        cursor.execute(sqlString)
-        db.commit()
-
-        return jsonify({"success": True, "round": session['Round'] + 1})
+        if updated or session['Round'] == expectedRound + 1:
+            return jsonify({"success": True, "round": expectedRound + 1})
+        return jsonify({"error": "Session round has changed", "round": session['Round']})
     except Exception as e:
         print(e)
         return jsonify({"error": str(e)})

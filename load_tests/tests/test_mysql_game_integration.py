@@ -1,0 +1,177 @@
+"""Opt-in tests against a freshly created local MySQL database.
+
+Set STSE_TEST_MYSQL=1, STSE_TEST_MYSQL_USER and STSE_TEST_MYSQL_PASSWORD.
+The account must be allowed to create and drop a database. Connections are
+restricted to 127.0.0.1. Never point these tests at a shared or hosted database.
+Some assertions describe known unfixed bugs and therefore currently fail.
+"""
+from concurrent.futures import ThreadPoolExecutor
+import os
+from pathlib import Path
+import random
+import re
+import sys
+import threading
+import unittest
+from unittest.mock import patch
+import uuid
+
+import pymysql
+from flask import Flask
+
+BACKEND = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(BACKEND))
+sys.path.insert(0, str(BACKEND / 'load_tests'))
+from model import registration
+
+
+@unittest.skipUnless(os.environ.get('STSE_TEST_MYSQL') == '1', 'Set STSE_TEST_MYSQL=1 for disposable local MySQL integration tests')
+class MySQLGameIntegrationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import users
+        import session
+        if 'STSE_TEST_MYSQL_USER' not in os.environ or 'STSE_TEST_MYSQL_PASSWORD' not in os.environ:
+            raise RuntimeError('Set STSE_TEST_MYSQL_USER and STSE_TEST_MYSQL_PASSWORD for the local test server')
+        cls.settings = {
+            'host': '127.0.0.1',
+            'port': int(os.environ.get('STSE_TEST_MYSQL_PORT', '3306')),
+            'user': os.environ['STSE_TEST_MYSQL_USER'],
+            'password': os.environ['STSE_TEST_MYSQL_PASSWORD'],
+            'charset': 'utf8mb4',
+            'connect_timeout': 5,
+            'init_command': "SET SESSION sql_mode = 'STRICT_ALL_TABLES'",
+        }
+        cls.database = 'stse_test_' + uuid.uuid4().hex
+        cls.admin = pymysql.connect(**cls.settings, autocommit=True)
+        with cls.admin.cursor() as cursor:
+            cursor.execute(f'CREATE DATABASE `{cls.database}` CHARACTER SET utf8mb4')
+        cls.addClassCleanup(cls.admin.close)
+        cls.addClassCleanup(cls._drop_database)
+        with cls.connect() as connection:
+            with connection.cursor() as cursor:
+                for filename in ('databaseStructure.sql', 'armDatabaseStructure.sql'):
+                    sql = (BACKEND / filename).read_text(encoding='utf-8')
+                    sql = sql.split('-- Queries for saving csv files')[0]
+                    sql = re.sub(r'--[^\n]*', '', sql)
+                    for statement in sql.split(';'):
+                        if statement.strip():
+                            cursor.execute(statement)
+            connection.commit()
+        cls.app = Flask(__name__)
+        for route, handler in (
+            ('/player/host', users.host), ('/player/join', users.join),
+            ('/player/roundResult', users.roundResult), ('/player/armRoundResult', users.armRoundResult),
+            ('/session/advance', session.advanceSession),
+        ):
+            cls.app.add_url_rule(route, route, handler, methods=['POST'])
+        cls.users_patch = patch.object(users, 'get_game_connection', cls.connect)
+        cls.session_patch = patch.object(session, 'get_game_connection', cls.connect)
+        cls.users_patch.start()
+        cls.session_patch.start()
+        cls.addClassCleanup(cls.users_patch.stop)
+        cls.addClassCleanup(cls.session_patch.stop)
+
+    @classmethod
+    def _drop_database(cls):
+        with cls.admin.cursor() as cursor:
+            cursor.execute(f'DROP DATABASE `{cls.database}`')
+
+    @classmethod
+    def connect(cls):
+        return pymysql.connect(**cls.settings, database=cls.database)
+
+    def setUp(self):
+        self.client = self.app.test_client()
+
+    def host(self):
+        data = registration(random.Random(), 'mysql', random.randrange(1000000))
+        response = self.client.post('/player/host', json=data).get_json()
+        self.assertTrue(response.get('success'), response)
+        return response
+
+    def rows(self, query, params=()):
+        with self.connect() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(query, params)
+                return cursor.fetchall()
+
+    def test_host_and_join_are_written_to_mysql(self):
+        host = self.host()
+        data = registration(random.Random(2), 'mysql', 1)
+        data['joinCode'] = host['joinCode']
+        result = self.client.post('/player/join', json=data).get_json()
+        self.assertTrue(result.get('success'), result)
+        self.assertEqual(len(self.rows('SELECT Id FROM PlayerInformation WHERE Id = %s', (str(result['playerId']),))), 1)
+
+    def test_host_accepts_and_preserves_quotes_and_unicode(self):
+        data = registration(random.Random(1), 'mysql', 0)
+        data['name'] = "Zoë O'Brien"
+        result = self.client.post('/player/host', json=data).get_json()
+        self.assertTrue(result.get('success'), result)
+        self.assertEqual(self.rows('SELECT Name FROM PlayerBrief WHERE Id = %s', (str(result['playerId']),))[0][0], data['name'])
+
+    def test_registration_failure_rolls_back_all_rows(self):
+        host = self.host()
+        data = registration(random.Random(2), 'mysql', 1)
+        data.update(joinCode=host['joinCode'], university='X' * 300)
+        before = self.rows('SELECT COUNT(*) FROM PlayerBrief WHERE SessionId = %s', (host['joinCode'],))[0][0]
+        result = self.client.post('/player/join', json=data).get_json()
+        self.assertFalse(result.get('success'), result)
+        after = self.rows('SELECT COUNT(*) FROM PlayerBrief WHERE SessionId = %s', (host['joinCode'],))[0][0]
+        self.assertEqual(after, before)
+
+    def test_concurrent_golf_retries_create_one_result(self):
+        host = self.host()
+        payload = {'playerId': str(host['playerId']), 'round': 6, 'shots': 4, 'cost': 100,
+                   'solverOne': 1, 'architecture': 'h', 'score': 42,
+                   'customPerformanceWeight': 50, 'reasoning': 'Test answer'}
+        barrier = threading.Barrier(2, timeout=5)
+        def submit(_):
+            with self.app.test_client() as client:
+                barrier.wait()
+                return client.post('/player/roundResult', json=payload).get_json()
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(submit, range(2)))
+        self.assertTrue(all(result.get('success') for result in results), results)
+        self.assertEqual(self.rows('SELECT COUNT(*) FROM RoundResult WHERE PlayerId = %s AND Round = %s', (str(host['playerId']), 6))[0][0], 1)
+
+    def test_concurrent_arm_retries_create_one_result(self):
+        host = self.host()
+        payload = {'playerId': str(host['playerId']), 'round': 12, 'weight': 200, 'cost': 100,
+                   'solverOne': 1, 'architecture': 'h', 'score': 42}
+        barrier = threading.Barrier(2, timeout=5)
+        def submit(_):
+            with self.app.test_client() as client:
+                barrier.wait()
+                return client.post('/player/armRoundResult', json=payload).get_json()
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(submit, range(2)))
+        self.assertTrue(all(result.get('success') for result in results), results)
+        self.assertEqual(self.rows('SELECT COUNT(*) FROM ArmRoundResult WHERE PlayerId = %s AND Round = %s', (str(host['playerId']), 12))[0][0], 1)
+
+    def test_retry_after_lost_response_does_not_duplicate_golf_result(self):
+        host = self.host()
+        payload = {'playerId': str(host['playerId']), 'round': 6, 'shots': 4, 'cost': 100,
+                   'solverOne': 1, 'architecture': 'h', 'score': 42,
+                   'customPerformanceWeight': 50, 'reasoning': 'Test answer'}
+        # Discard the first successful response to model a client losing it after commit.
+        first = self.client.post('/player/roundResult', json=payload).get_json()
+        self.assertTrue(first.get('success'), first)
+        retry = self.client.post('/player/roundResult', json=payload).get_json()
+        self.assertTrue(retry.get('success'), retry)
+        self.assertEqual(self.rows('SELECT COUNT(*) FROM RoundResult WHERE PlayerId = %s AND Round = %s', (str(host['playerId']), 6))[0][0], 1)
+
+    def test_concurrent_advance_does_not_skip_round(self):
+        host = self.host()
+        payload = {'sessionId': host['joinCode'], 'expectedRound': 0}
+        barrier = threading.Barrier(2, timeout=5)
+        def advance(_):
+            with self.app.test_client() as client:
+                barrier.wait()
+                return client.post('/session/advance', json=payload).get_json()
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            responses = list(executor.map(advance, range(2)))
+        self.assertTrue(all(response.get('success') for response in responses), responses)
+        self.assertTrue(self.client.post('/session/advance', json=payload).get_json().get('success'))
+        self.assertEqual(self.rows('SELECT Round FROM Session WHERE JoinCode = %s', (host['joinCode'],))[0][0], 1)

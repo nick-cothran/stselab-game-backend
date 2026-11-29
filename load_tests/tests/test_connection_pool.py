@@ -142,6 +142,7 @@ class ConnectionPoolTests(unittest.TestCase):
             for node in functions:
                 if node.name.startswith("_"):continue
                 with self.subTest(handler=node.name),patch("builtins.print"):
+                    namespace['request'].json = {'sessionId': 1234, 'expectedRound': 0} if node.name == 'advanceSession' else {}
                     before=len(closed)
                     try:namespace[node.name]()
                     except RuntimeError as exc:
