@@ -62,6 +62,7 @@ class MySQLGameIntegrationTests(unittest.TestCase):
         for route, handler in (
             ('/player/host', users.host), ('/player/join', users.join),
             ('/player/roundResult', users.roundResult), ('/player/armRoundResult', users.armRoundResult),
+            ('/player/diceResult', users.diceResult),
             ('/session/advance', session.advanceSession),
         ):
             cls.app.add_url_rule(route, route, handler, methods=['POST'])
@@ -160,6 +161,29 @@ class MySQLGameIntegrationTests(unittest.TestCase):
         result = self.client.post('/player/roundResult', json=payload).get_json()
         self.assertFalse(result.get('success'), result)
         self.assertEqual(self.rows('SELECT COUNT(*) FROM RoundResult WHERE PlayerId = %s', (str(host['playerId']),))[0][0], 0)
+
+    def test_conflicting_retry_preserves_original_result(self):
+        host = self.host()
+        payload = {'playerId': str(host['playerId']), 'round': 6, 'shots': 4, 'cost': 100,
+                   'solverOne': 1, 'architecture': 'h', 'score': 42,
+                   'customPerformanceWeight': 50, 'reasoning': 'answer'}
+        self.assertTrue(self.client.post('/player/roundResult', json=payload).get_json()['success'])
+        payload['shots'] = 9
+        self.assertTrue(self.client.post('/player/roundResult', json=payload).get_json()['conflict'])
+        self.assertEqual(self.rows('SELECT Shots FROM RoundResult WHERE PlayerId = %s', (str(host['playerId']),)), ((4,),))
+
+    def test_dice_final_retry_updates_one_owned_record(self):
+        host = self.host()
+        initial = {'playerId': str(host['playerId']), 'onboarding': False, 'score': 25, 'd6': 1}
+        first = self.client.post('/player/diceResult', json=initial).get_json()
+        self.assertTrue(first.get('success'), first)
+        final = {'playerId': str(host['playerId']), 'diceResultId': first['diceResultId'],
+                 'finalReasoning': "It's my answer", 'reasoning2': 'second'}
+        for _ in range(2):
+            self.assertTrue(self.client.post('/player/diceResult', json=final).get_json().get('success'))
+        self.assertEqual(self.rows('SELECT COUNT(*), MAX(FinalReasoning) FROM DiceResult WHERE PlayerId = %s', (str(host['playerId']),))[0], (1, final['finalReasoning']))
+        final['playerId'] = 'different-player'
+        self.assertFalse(self.client.post('/player/diceResult', json=final).get_json().get('success'))
 
     def test_concurrent_golf_retries_create_one_result(self):
         host = self.host()

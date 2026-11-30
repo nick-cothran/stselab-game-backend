@@ -73,12 +73,16 @@ class BackendAdapter:
             def execute(self, sql, parameters=None):
                 outer.queries.append((sql,parameters))
                 sql=sql.replace("CURRENT_TIMESTAMP()","CURRENT_TIMESTAMP")
+                sql=sql.replace(" FOR UPDATE", "")
                 if parameters is not None:
                     return self.raw.execute(sql.replace("%s","?"),parameters)
                 return self.raw.execute(sql)
             @property
             def rowcount(self):
                 return self.raw.rowcount
+            @property
+            def lastrowid(self):
+                return self.raw.lastrowid
             def fetchone(self):
                 row=self.raw.fetchone()
                 return dict(row) if row else None
@@ -516,7 +520,7 @@ class WorkflowTests(unittest.TestCase):
                     plays_host=host_plays_dice(pid) if int(index)==0 else False
                     self.assertEqual(sum(bool(d[0]) for d in dice),1 if plays_host else 0)
                     offboarding=not removed and (int(index)!=0 or plays_host)
-                    count=(4 if scenario in ("full","departures") else 2) if offboarding else 0
+                    count=(2 if scenario in ("full","departures") else 1) if offboarding else 0
                     self.assertEqual(sum(not d[0] for d in dice),count)
                     if count:
                         self.assertTrue(any(d[1] for d in dice if not d[0]))

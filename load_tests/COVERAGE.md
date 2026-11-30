@@ -8,7 +8,7 @@ The inventory assertion in `tests/verify.py` scans all frontend literal `postReq
 | POST `/player/join` | Every other participant registers using that host's code |
 | POST `/session/status` | Each participant's independent 2.5-second controller timer; stops on observed end date or departure |
 | POST `/session/players` | Independent lobby timer, including while onboarding |
-| POST `/player/diceResult` | Eligible host onboarding; two offboarding submissions per eligible participant per final-results component |
+| POST `/player/diceResult` | Eligible host onboarding; initial offboarding record followed by a confirmed final-answer update |
 | POST `/session/advance` | Host only, for each normal transition; never called by ordinary participants |
 | POST `/player/roundResult` | Once in rounds 1, 3, 6, 7, 8, 9; never in amateur-only round 2 |
 | POST `/session/roundresults` | After each participant finishes a scored golf round; follows the controller's status request |

@@ -1,4 +1,5 @@
 """Disposable local MySQL coverage for Design Process SQL and legacy login."""
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -108,12 +109,23 @@ class MySQLDesignProcessTests(unittest.TestCase):
 
     def test_existing_admin_password_hash_still_works(self):
         password = "old'pass;--"
-        hashed = self.design.hashPassword(self.design._legacyAdminPassword(password))
+        # Expected hash uses the previous sanitization rules, independently of
+        # the implementation being tested.
+        legacy_password = password.replace("'", "''").replace(';', '').replace('--', '- -')
+        hashed = hashlib.sha512((self.design.VT_MYSQL_PASSWORD_SALT + legacy_password).encode()).hexdigest()
         with self.connect() as connection, connection.cursor() as cursor:
-            cursor.execute('INSERT INTO User (Email, Password) VALUES (%s, %s)', ('admin', hashed))
+            cursor.execute('INSERT INTO User (Email, Password) VALUES (%s, %s) ON DUPLICATE KEY UPDATE Password = %s', ('admin', hashed, hashed))
             connection.commit()
         result = self.post('checkLogin', {'email': 'admin', 'password': password})
         self.assertTrue(result.get('success'), result)
         self.assertEqual(result['token'], hashed)
         self.assertFalse(self.post('checkLogin', {'email': 'admin', 'password': "' OR 1=1 --"}).get('success'))
         self.assertTrue(self.post('getUserDetails', {'adminEmail': 'admin', 'token': hashed, 'email': 'admin'}).get('success'))
+
+    def test_missing_password_differs_from_explicit_null_as_before(self):
+        hashed = hashlib.sha512((self.design.VT_MYSQL_PASSWORD_SALT + 'None').encode()).hexdigest()
+        with self.connect() as connection, connection.cursor() as cursor:
+            cursor.execute('INSERT INTO User (Email, Password) VALUES (%s, %s) ON DUPLICATE KEY UPDATE Password = %s', ('admin', hashed, hashed))
+            connection.commit()
+        self.assertFalse(self.post('checkLogin', {'email': 'admin'}).get('success'))
+        self.assertTrue(self.post('checkLogin', {'email': 'admin', 'password': None}).get('success'))

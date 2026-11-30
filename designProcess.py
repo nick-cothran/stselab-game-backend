@@ -429,7 +429,7 @@ def checkLogin():
     try:
         data = request.json
         email = data.get('email')
-        password = _legacyAdminPassword(data.get('password'))
+        password = _legacyAdminPassword(data['password']) if 'password' in data else None
         adminHashPassword = checkAdminCredentials(email, password=password)
         if not adminHashPassword:
             return jsonify({"success": False, "error": "Invalid Admin Credentials"})

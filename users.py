@@ -161,6 +161,27 @@ def remove():
                 db.close()
 
 
+def _saveRoundOnce(cursor, player_id, round_number, table, columns, values):
+    """Serialize result writes per player; retain the first saved result."""
+    cursor.execute('SELECT Id FROM PlayerBrief WHERE Id = %s FOR UPDATE', (str(player_id),))
+    if cursor.fetchone() is None:
+        return {'error': 'Player not found'}
+    # Table and column names are fixed by the two callers below, never request data.
+    cursor.execute(f"SELECT {', '.join(columns)} FROM {table} WHERE PlayerId = %s AND Round = %s ORDER BY Id LIMIT 1 FOR UPDATE",
+                   (str(player_id), str(round_number)))
+    existing = cursor.fetchone()
+    if existing is not None:
+        if all((existing[column] is None and value is None) or
+               (existing[column] is not None and value is not None and str(existing[column]) == str(value))
+               for column, value in zip(columns, values)):
+            return {'success': True}
+        return {'error': 'A different result has already been saved for this round', 'conflict': True}
+    placeholders = ', '.join(['%s'] * (len(columns) + 2))
+    cursor.execute(f"INSERT INTO {table} (PlayerId, Round, {', '.join(columns)}) VALUES ({placeholders})",
+                   (str(player_id), str(round_number), *values))
+    return {'success': True}
+
+
 # Saves the result for one player for one round of the tournament. Includes shots, cost, and solvers played with
 def roundResult():
     try:
@@ -192,36 +213,11 @@ def roundResult():
         cursor = db.cursor(pymysql.cursors.DictCursor)
 
         # Check that player exists
-        sqlString = 'SELECT * FROM PlayerBrief WHERE Id = %s'
-        sqlParams = (str(id),)
-        cursor.execute(sqlString, sqlParams)
-        player = cursor.fetchone()
-        if player is None:
-            return jsonify({"error": "Player not found"})
-
-        # solver types: quantity is dependent on round number, there may be 1 (rounds 1 and 2),
-        # 2 (round 3), or 3 (round 4)
-        # So space is reserved for 3 solvers for each round result but value may be None / Null
-
-        # Now create new Round Result and insert into its table
-        sqlString = 'INSERT INTO RoundResult (Round, Shots, Cost, SolverOne, SolverTwo, SolverThree, PlayerId, Architecture, Score, CustomPerformanceWeight, Reasoning) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)'
-        sqlParams = (
-            str(round),
-            str(shots),
-            str(cost),
-            solverOne,
-            solverTwo,
-            solverThree,
-            str(id),
-            str(architecture),
-            str(score),
-            str(customPerformanceWeight),
-            str(reasoning),
-        )
-        cursor.execute(sqlString, sqlParams)
+        response = _saveRoundOnce(cursor, id, round, 'RoundResult',
+            ('Shots', 'Cost', 'SolverOne', 'SolverTwo', 'SolverThree', 'Architecture', 'Score', 'CustomPerformanceWeight', 'Reasoning'),
+            (str(shots), str(cost), solverOne, solverTwo, solverThree, str(architecture), str(score), str(customPerformanceWeight), str(reasoning)))
         db.commit()
-
-        return jsonify({"success": True})
+        return jsonify(response)
     except Exception as e:
         print(e)
         return jsonify({"error": str(e)})
@@ -263,34 +259,11 @@ def armRoundResult():
         cursor = db.cursor(pymysql.cursors.DictCursor)
 
         # Check that player exists
-        sqlString = 'SELECT * FROM PlayerBrief WHERE Id = %s'
-        sqlParams = (str(id),)
-        cursor.execute(sqlString, sqlParams)
-        player = cursor.fetchone()
-        if player is None:
-            return jsonify({"error": "Player not found"})
-
-        # solver types: quantity is dependent on round number, there may be 1 - 4
-        # So space is reserved for 4 solvers for each round result but value may be None / Null
-
-        # Now create new Round Result and insert into its table
-        sqlString = 'INSERT INTO ArmRoundResult (Round, Grams, Cost, SolverOne, SolverTwo, SolverThree, SolverFour, PlayerId, Architecture, Score) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)'
-        sqlParams = (
-            str(round),
-            str(weight),
-            str(cost),
-            solverOne,
-            solverTwo,
-            solverThree,
-            solverFour,
-            str(id),
-            str(architecture),
-            str(score),
-        )
-        cursor.execute(sqlString, sqlParams)
+        response = _saveRoundOnce(cursor, id, round, 'ArmRoundResult',
+            ('Grams', 'Cost', 'SolverOne', 'SolverTwo', 'SolverThree', 'SolverFour', 'Architecture', 'Score'),
+            (str(weight), str(cost), solverOne, solverTwo, solverThree, solverFour, str(architecture), str(score)))
         db.commit()
-
-        return jsonify({"success": True})
+        return jsonify(response)
     except Exception as e:
         print(e)
         return jsonify({"error": str(e)})
@@ -468,6 +441,7 @@ def diceResult():
         # as well as required Die, whether it is onboarding, and the score.
         data = request.json
         id = data.get('playerId')
+        diceResultId = data.get('diceResultId')
         score = data.get('score')
         onboarding = data.get('onboarding')
         if onboarding:
@@ -517,6 +491,18 @@ def diceResult():
         if player is None:
             return jsonify({"error": "Player not found"})
 
+        # Final offboarding answers update the original record, so retrying a
+        # timed-out request cannot create duplicate dice records.
+        if diceResultId is not None:
+            cursor.execute('SELECT Id FROM DiceResult WHERE Id = %s AND PlayerId = %s AND Onboarding = 0',
+                           (diceResultId, str(id)))
+            if cursor.fetchone() is None:
+                return jsonify({"error": "Dice result not found"})
+            cursor.execute('UPDATE DiceResult SET FinalReasoning = %s, Reasoning2 = %s, Reasoning3 = %s, Reasoning4 = %s, Reasoning5 = %s WHERE Id = %s AND PlayerId = %s AND Onboarding = 0',
+                           (str(finalReasoning), str(reasoning2), str(reasoning3), str(reasoning4), str(reasoning5), diceResultId, str(id)))
+            db.commit()
+            return jsonify({"success": True, "diceResultId": diceResultId})
+
         # Now create new DiceResult and insert into its table
         sqlString = 'INSERT INTO DiceResult (D6, D8, D10, D12, D20, PlayerId, Onboarding, Score, Reasoning, FinalReasoning, Reasoning2, Reasoning3, Reasoning4, Reasoning5) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s,%s,%s, %s,%s)'
         sqlParams = (
@@ -536,9 +522,10 @@ def diceResult():
             str(reasoning5),
         )
         cursor.execute(sqlString, sqlParams)
+        resultId = cursor.lastrowid
         db.commit()
 
-        return jsonify({"success": True})
+        return jsonify({"success": True, "diceResultId": resultId})
     except Exception as e:
         print(e)
         return jsonify({"error": str(e)})

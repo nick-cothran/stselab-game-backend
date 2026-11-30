@@ -110,7 +110,6 @@ class GameCorrectnessTests(unittest.TestCase):
         count = self.backend.db.execute('SELECT COUNT(*) FROM RoundResult WHERE PlayerId = ?', (str(host['playerId']),)).fetchone()[0]
         self.assertEqual(count, 2)
 
-    @known_issue
     def test_retrying_golf_save_does_not_duplicate_result(self):
         host = self.register_host()
         payload = self.golf_result(host['playerId'])
@@ -119,7 +118,6 @@ class GameCorrectnessTests(unittest.TestCase):
         count = self.backend.db.execute('SELECT COUNT(*) FROM RoundResult WHERE PlayerId = ? AND Round = 6', (str(host['playerId']),)).fetchone()[0]
         self.assertEqual(count, 1)
 
-    @known_issue
     def test_retrying_arm_save_does_not_duplicate_result(self):
         host = self.register_host()
         payload = self.arm_result(host['playerId'])
