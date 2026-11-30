@@ -14,15 +14,9 @@ def hashPassword(password):
     hashResult = hashlib.sha512( encoded ).hexdigest()
     return str(hashResult)
 
-# Function to prevent SQL injection attacks
-def sanitizeInput(input):
-    return str(input).replace("'", "''").replace(";", "").replace("--", "- -")
-
-# Sanitize the entire incoming JSON
-def sanitizeJson(json):
-    for key in json:
-        json[key] = sanitizeInput(json[key])
-    return json
+# Preserve the legacy password transformation for existing administrator hashes.
+def _legacyAdminPassword(password):
+    return str(password).replace("'", "''").replace(";", "").replace("--", "- -")
 
 
 # write personal info to db (hash and salt pw)
@@ -31,13 +25,13 @@ def saveNewUser():
 
         db = None
         cursor = None
-        db = pymysql.connections.Connection(host=VT_MYSQL_HOST, user=VT_MYSQL_USER, password=VT_MYSQL_PASSWORD, database=VT_MYSQL_DESIGN_PROCESS_DB, port=VT_MYSQL_PORT)
+        db = pymysql.connections.Connection(host=VT_MYSQL_HOST, user=VT_MYSQL_USER, password=VT_MYSQL_PASSWORD, database=VT_MYSQL_DESIGN_PROCESS_DB, port=int(VT_MYSQL_PORT))
 
         progress = "Start of function"
 
         print(progress)
         
-        data = sanitizeJson(request.json)
+        data = request.json
         email = data.get('email')
         password = data.get('password')
         gender = data.get('gender')
@@ -91,13 +85,56 @@ def saveNewUser():
         progress = "got cursor"
         print(progress)
 
-        sqlString = f"INSERT INTO User (Email, Gender, Age, Ethnicity, Employer, Team, Title, BachelorsEducation, MastersEducation, DoctorateEducation, OtherEducation, OtherEducationName, AerodynamicsSpecialization, ComputerScienceSpecialization, ElectricalEngineeringSpecialization, ElectromagneticsSpecialization, EnvironmentalTestingSpecialization, LogisticsSpecialization, ManufacturingSpecialization, MechanicalDesignSpecialization, OperationsResearchSpecialization, ProjectManagementSpecialization, SystemsEngineeringSpecialization, StructuralAnalysisSpecialization, ThreatAnalysisSpecialization, OtherSpecializationName, OtherSpecialization, ShipyardAgency, NavseaAgency, NswcDahlgrenAgency, NswcCarderockAgency, OpnavAgency, PentagonAgency, OtherNswcAgencyName, OtherAgency, RiskAnalysisExperience, SupplierExperience, ProjectContextFamiliarity, NavyPlatformFamiliarity, DesignChangeCharacteristicsFamiliarity, JoinedProjectDate ) VALUES ('{email}', '{gender}', '{age}', '{ethnicity}', '{employer}', '{team}', '{title}', '{bachelorsEducation}', '{mastersEducation}', '{doctorateEducation}', '{otherEducation}', '{otherEducationName}', '{aerodynamicsSpecialization}', '{computerScienceSpecialization}', '{electricalEngineeringSpecialization}', '{electromagneticsSpecialization}', '{environmentalTestingSpecialization}', '{logisticsSpecialization}', '{manufacturingSpecialization}', '{mechanicalDesignSpecialization}', '{operationsResearchSpecialization}', '{projectManagementSpecialization}', '{systemsEngineeringSpecialization}', '{structuralAnalysisSpecialization}', '{threatAnalysisSpecialization}', '{otherSpecializationName}', '{otherSpecialization}', '{shipyardAgency}', '{navseaAgency}', '{nswcDahlgrenAgency}', '{nswcCarderockAgency}', '{opnavAgency}', '{pentagonAgency}', '{otherNswcAgencyName}', '{otherAgency}', '{riskAnalysisExperience}', '{supplierExperience}', '{projectContextFamiliarity}', '{navyPlatformFamiliarity}', '{designChangeCharacteristicsFamiliarity}', '{joinedProjectDate}')"
+        sqlString = 'INSERT INTO User (Email, Gender, Age, Ethnicity, Employer, Team, Title, BachelorsEducation, MastersEducation, DoctorateEducation, OtherEducation, OtherEducationName, AerodynamicsSpecialization, ComputerScienceSpecialization, ElectricalEngineeringSpecialization, ElectromagneticsSpecialization, EnvironmentalTestingSpecialization, LogisticsSpecialization, ManufacturingSpecialization, MechanicalDesignSpecialization, OperationsResearchSpecialization, ProjectManagementSpecialization, SystemsEngineeringSpecialization, StructuralAnalysisSpecialization, ThreatAnalysisSpecialization, OtherSpecializationName, OtherSpecialization, ShipyardAgency, NavseaAgency, NswcDahlgrenAgency, NswcCarderockAgency, OpnavAgency, PentagonAgency, OtherNswcAgencyName, OtherAgency, RiskAnalysisExperience, SupplierExperience, ProjectContextFamiliarity, NavyPlatformFamiliarity, DesignChangeCharacteristicsFamiliarity, JoinedProjectDate ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)'
+        sqlParams = (
+            str(email),
+            str(gender),
+            str(age),
+            str(ethnicity),
+            str(employer),
+            str(team),
+            str(title),
+            str(bachelorsEducation),
+            str(mastersEducation),
+            str(doctorateEducation),
+            str(otherEducation),
+            str(otherEducationName),
+            str(aerodynamicsSpecialization),
+            str(computerScienceSpecialization),
+            str(electricalEngineeringSpecialization),
+            str(electromagneticsSpecialization),
+            str(environmentalTestingSpecialization),
+            str(logisticsSpecialization),
+            str(manufacturingSpecialization),
+            str(mechanicalDesignSpecialization),
+            str(operationsResearchSpecialization),
+            str(projectManagementSpecialization),
+            str(systemsEngineeringSpecialization),
+            str(structuralAnalysisSpecialization),
+            str(threatAnalysisSpecialization),
+            str(otherSpecializationName),
+            str(otherSpecialization),
+            str(shipyardAgency),
+            str(navseaAgency),
+            str(nswcDahlgrenAgency),
+            str(nswcCarderockAgency),
+            str(opnavAgency),
+            str(pentagonAgency),
+            str(otherNswcAgencyName),
+            str(otherAgency),
+            str(riskAnalysisExperience),
+            str(supplierExperience),
+            str(projectContextFamiliarity),
+            str(navyPlatformFamiliarity),
+            str(designChangeCharacteristicsFamiliarity),
+            str(joinedProjectDate),
+        )
 
         
         progress = "made sqlstring: " + sqlString
         print(progress)
 
-        cursor.execute(sqlString)
+        cursor.execute(sqlString, sqlParams)
 
         progress = "executed sqlstring"
         print(progress)
@@ -131,24 +168,25 @@ def saveNewMeasurementPeriod():
             user=VT_MYSQL_USER,
             password=VT_MYSQL_PASSWORD,
             database=VT_MYSQL_DESIGN_PROCESS_DB,
-            port=VT_MYSQL_PORT
+            port=int(VT_MYSQL_PORT)
         )
 
         data = request.json
         activities = data.get('activities')
-        email = sanitizeInput(data.get('email'))
-        startDate = sanitizeInput(data.get('startDate'))
-        endDate = sanitizeInput(data.get('endDate'))
-        entered = sanitizeInput(data.get('entered'))
-        totalDuration = sanitizeInput(data.get('totalDuration'))
+        email = data.get('email')
+        startDate = data.get('startDate')
+        endDate = data.get('endDate')
+        entered = data.get('entered')
+        totalDuration = data.get('totalDuration')
         duplicateDateDecision = data.get('duplicateDateDecision')
 
         # Create connection to VT MySQL Database
         cursor = db.cursor(pymysql.cursors.DictCursor)
 
         # Check that user exists
-        sqlString = f"SELECT * FROM User WHERE Email = '{email}'"
-        cursor.execute(sqlString)
+        sqlString = 'SELECT * FROM User WHERE Email = %s'
+        sqlParams = (str(email),)
+        cursor.execute(sqlString, sqlParams)
         user = cursor.fetchone()
         if user is None:
             return jsonify({"error": "User not found"})
@@ -157,28 +195,39 @@ def saveNewMeasurementPeriod():
         if duplicateDateDecision == 1:
             # Get the existing measurement period
             # need to get id of measurement period to insert into activity record
-            sqlString = f"SELECT * FROM MeasurementPeriod WHERE Email = '{email}' AND StartDate = '{startDate}' AND EndDate = '{endDate}'"
-            cursor.execute(sqlString)
+            sqlString = 'SELECT * FROM MeasurementPeriod WHERE Email = %s AND StartDate = %s AND EndDate = %s'
+            sqlParams = (str(email), str(startDate), str(endDate))
+            cursor.execute(sqlString, sqlParams)
             existingMeasurementPeriod = cursor.fetchone()
             if existingMeasurementPeriod is None:
                 return jsonify({"error": "No existing measurement period found for this date range"})
             
             # Update measurement period with the sum of the new total duration and the existing total duration
             newTotalDuration = int(existingMeasurementPeriod['TotalDuration']) + int(totalDuration)
-            sqlString = f"UPDATE MeasurementPeriod SET TotalDuration = '{newTotalDuration}' WHERE Id = '{existingMeasurementPeriod['Id']}'"
-            cursor.execute(sqlString)
+            sqlString = 'UPDATE MeasurementPeriod SET TotalDuration = %s WHERE Id = %s'
+            sqlParams = (str(newTotalDuration), str(existingMeasurementPeriod['Id']))
+            cursor.execute(sqlString, sqlParams)
             db.commit()
             
             # Now save all of the new activities to the same old measurement period
             numberOfActivities = 0
             for rawActivity in activities:
-                activity = sanitizeJson(rawActivity)
+                activity = rawActivity
                 q1 = activity.get('question1', None)
                 q2 = activity.get('question2', None)
                 q3 = activity.get('question3', None)
                 q4 = activity.get('question4', None)
-                sqlString = f"INSERT INTO ActivityRecord (MeasurementPeriod, Type, Duration, Question1, Question2, Question3, Question4) VALUES ('{existingMeasurementPeriod['Id']}', '{activity['type']}', '{activity['duration']}', '{q1}', '{q2}', '{q3}', '{q4}')"
-                cursor.execute(sqlString)
+                sqlString = 'INSERT INTO ActivityRecord (MeasurementPeriod, Type, Duration, Question1, Question2, Question3, Question4) VALUES (%s, %s, %s, %s, %s, %s, %s)'
+                sqlParams = (
+                    str(existingMeasurementPeriod['Id']),
+                    str(activity['type']),
+                    str(activity['duration']),
+                    str(q1),
+                    str(q2),
+                    str(q3),
+                    str(q4),
+                )
+                cursor.execute(sqlString, sqlParams)
                 db.commit()
                 numberOfActivities += 1
 
@@ -187,21 +236,31 @@ def saveNewMeasurementPeriod():
         elif duplicateDateDecision == 2:
             # Delete the existing measurement period and all associated activity records, then add the new ones. Will have to delete
             # activities first as cascading delete is not set up
-            sqlString = f"SELECT Id FROM MeasurementPeriod WHERE Email = '{email}' AND StartDate = '{startDate}' AND EndDate = '{endDate}'"
-            cursor.execute(sqlString)
+            sqlString = 'SELECT Id FROM MeasurementPeriod WHERE Email = %s AND StartDate = %s AND EndDate = %s'
+            sqlParams = (str(email), str(startDate), str(endDate))
+            cursor.execute(sqlString, sqlParams)
             existingMeasurementPeriod = cursor.fetchone()
             if existingMeasurementPeriod is None:
                 return jsonify({"error": "No existing measurement period found for this date range"})
             existingMeasurementPeriodId = existingMeasurementPeriod['Id']
-            sqlString = f"DELETE FROM ActivityRecord WHERE MeasurementPeriod = '{existingMeasurementPeriodId}'"
-            cursor.execute(sqlString)
+            sqlString = 'DELETE FROM ActivityRecord WHERE MeasurementPeriod = %s'
+            sqlParams = (str(existingMeasurementPeriodId),)
+            cursor.execute(sqlString, sqlParams)
             db.commit()
-            sqlString = f"DELETE FROM MeasurementPeriod WHERE Id = '{existingMeasurementPeriodId}'"
-            cursor.execute(sqlString)
+            sqlString = 'DELETE FROM MeasurementPeriod WHERE Id = %s'
+            sqlParams = (str(existingMeasurementPeriodId),)
+            cursor.execute(sqlString, sqlParams)
 
             # Now save all of the new info
-            sqlString = f"INSERT INTO MeasurementPeriod (Email, StartDate, EndDate, Entered, TotalDuration) VALUES ('{email}', '{startDate}', '{endDate}', '{entered}', '{totalDuration}')"
-            cursor.execute(sqlString)
+            sqlString = 'INSERT INTO MeasurementPeriod (Email, StartDate, EndDate, Entered, TotalDuration) VALUES (%s, %s, %s, %s, %s)'
+            sqlParams = (
+                str(email),
+                str(startDate),
+                str(endDate),
+                str(entered),
+                str(totalDuration),
+            )
+            cursor.execute(sqlString, sqlParams)
             db.commit()
                 
             # need to get id of measurement period to insert into activity record
@@ -212,13 +271,22 @@ def saveNewMeasurementPeriod():
 
             numberOfActivities = 0
             for rawActivity in activities:
-                activity = sanitizeJson(rawActivity)
+                activity = rawActivity
                 q1 = activity.get('question1', None)
                 q2 = activity.get('question2', None)
                 q3 = activity.get('question3', None)
                 q4 = activity.get('question4', None)
-                sqlString = f"INSERT INTO ActivityRecord (MeasurementPeriod, Type, Duration, Question1, Question2, Question3, Question4) VALUES ('{newMeasurementPeriod['LAST_INSERT_ID()']}', '{activity['type']}', '{activity['duration']}', '{q1}', '{q2}', '{q3}', '{q4}')"
-                cursor.execute(sqlString)
+                sqlString = 'INSERT INTO ActivityRecord (MeasurementPeriod, Type, Duration, Question1, Question2, Question3, Question4) VALUES (%s, %s, %s, %s, %s, %s, %s)'
+                sqlParams = (
+                    str(newMeasurementPeriod['LAST_INSERT_ID()']),
+                    str(activity['type']),
+                    str(activity['duration']),
+                    str(q1),
+                    str(q2),
+                    str(q3),
+                    str(q4),
+                )
+                cursor.execute(sqlString, sqlParams)
                 db.commit()
                 numberOfActivities += 1
 
@@ -227,8 +295,15 @@ def saveNewMeasurementPeriod():
         else:
             # Just save the new info
             # Now create new Measurement Period and insert into its table
-            sqlString = f"INSERT INTO MeasurementPeriod (Email, StartDate, EndDate, Entered, TotalDuration) VALUES ('{email}', '{startDate}', '{endDate}', '{entered}', '{totalDuration}')"
-            cursor.execute(sqlString)
+            sqlString = 'INSERT INTO MeasurementPeriod (Email, StartDate, EndDate, Entered, TotalDuration) VALUES (%s, %s, %s, %s, %s)'
+            sqlParams = (
+                str(email),
+                str(startDate),
+                str(endDate),
+                str(entered),
+                str(totalDuration),
+            )
+            cursor.execute(sqlString, sqlParams)
             db.commit()
                 
             # need to get id of measurement period to insert into activity record
@@ -239,13 +314,22 @@ def saveNewMeasurementPeriod():
 
             numberOfActivities = 0
             for rawActivity in activities:
-                activity = sanitizeJson(rawActivity)
+                activity = rawActivity
                 q1 = activity.get('question1', None)
                 q2 = activity.get('question2', None)
                 q3 = activity.get('question3', None)
                 q4 = activity.get('question4', None)
-                sqlString = f"INSERT INTO ActivityRecord (MeasurementPeriod, Type, Duration, Question1, Question2, Question3, Question4) VALUES ('{newMeasurementPeriod['LAST_INSERT_ID()']}', '{activity['type']}', '{activity['duration']}', '{q1}', '{q2}', '{q3}', '{q4}')"
-                cursor.execute(sqlString)
+                sqlString = 'INSERT INTO ActivityRecord (MeasurementPeriod, Type, Duration, Question1, Question2, Question3, Question4) VALUES (%s, %s, %s, %s, %s, %s, %s)'
+                sqlParams = (
+                    str(newMeasurementPeriod['LAST_INSERT_ID()']),
+                    str(activity['type']),
+                    str(activity['duration']),
+                    str(q1),
+                    str(q2),
+                    str(q3),
+                    str(q4),
+                )
+                cursor.execute(sqlString, sqlParams)
                 db.commit()
                 numberOfActivities += 1
 
@@ -271,16 +355,17 @@ def checkEmailExists():
             user=VT_MYSQL_USER,
             password=VT_MYSQL_PASSWORD,
             database=VT_MYSQL_DESIGN_PROCESS_DB,
-            port=VT_MYSQL_PORT
+            port=int(VT_MYSQL_PORT)
         )
         
-        data = sanitizeJson(request.json)
+        data = request.json
 
         email = data.get('email')
 
         cursor = db.cursor(pymysql.cursors.DictCursor)
-        sqlString = f"SELECT * FROM User WHERE Email = '{email}'"
-        cursor.execute(sqlString)
+        sqlString = 'SELECT * FROM User WHERE Email = %s'
+        sqlParams = (str(email),)
+        cursor.execute(sqlString, sqlParams)
         user = cursor.fetchone()
         if user is None:
             return jsonify({"success": False, "error": "User not found"})
@@ -307,7 +392,7 @@ def checkAdminCredentials(email, password = None, token = None):
             user=VT_MYSQL_USER,
             password=VT_MYSQL_PASSWORD,
             database=VT_MYSQL_DESIGN_PROCESS_DB,
-            port=VT_MYSQL_PORT
+            port=int(VT_MYSQL_PORT)
         )
 
         # TODO could create a list of admin usernames / emails, but for now it will be hardcoded to just 'admin'
@@ -322,13 +407,10 @@ def checkAdminCredentials(email, password = None, token = None):
         else:
             return False
         
-        print("here")
-        print(hashedPassword)
-        print(password)
-
         cursor = db.cursor(pymysql.cursors.DictCursor)
-        sqlString = f"SELECT * FROM User WHERE Email = '{email}' AND Password = '{hashedPassword}'"
-        cursor.execute(sqlString)
+        sqlString = 'SELECT * FROM User WHERE Email = %s AND Password = %s'
+        sqlParams = (str(email), str(hashedPassword))
+        cursor.execute(sqlString, sqlParams)
         user = cursor.fetchone()
         if user is None:
             return False
@@ -345,9 +427,9 @@ def checkAdminCredentials(email, password = None, token = None):
 # check admin login matches 
 def checkLogin():
     try:
-        data = sanitizeJson(request.json)
+        data = request.json
         email = data.get('email')
-        password = data.get('password')
+        password = _legacyAdminPassword(data['password']) if 'password' in data else None
         adminHashPassword = checkAdminCredentials(email, password=password)
         if not adminHashPassword:
             return jsonify({"success": False, "error": "Invalid Admin Credentials"})
@@ -363,14 +445,14 @@ def getUserDetails():
         db = None
         cursor = None
 
-        data = sanitizeJson(request.json)
+        data = request.json
         if not checkAdminCredentials(email=data.get('adminEmail'), token=data.get('token')):
             return jsonify({"success": False, "error": "Invalid Admin Credentials"})
         
-        db = pymysql.connections.Connection(host=VT_MYSQL_HOST, user=VT_MYSQL_USER, password=VT_MYSQL_PASSWORD, database=VT_MYSQL_DESIGN_PROCESS_DB, port=VT_MYSQL_PORT)
+        db = pymysql.connections.Connection(host=VT_MYSQL_HOST, user=VT_MYSQL_USER, password=VT_MYSQL_PASSWORD, database=VT_MYSQL_DESIGN_PROCESS_DB, port=int(VT_MYSQL_PORT))
         cursor = db.cursor(pymysql.cursors.DictCursor)
 
-        cursor.execute(f"SELECT * FROM User WHERE Email = '{data.get('email')}'")
+        cursor.execute('SELECT * FROM User WHERE Email = %s', (str(data.get('email')),))
         records = cursor.fetchone()
         return jsonify({"success": True, "data": records})
     except Exception as e:
@@ -388,14 +470,14 @@ def getAllActivityRecords():
         db = None
         cursor = None
 
-        data = sanitizeJson(request.json)
+        data = request.json
         if not checkAdminCredentials(email=data.get('adminEmail'), token=data.get('token')):
             return jsonify({"success": False, "error": "Invalid Admin Credentials"})
 
-        db = pymysql.connections.Connection(host=VT_MYSQL_HOST, user=VT_MYSQL_USER, password=VT_MYSQL_PASSWORD, database=VT_MYSQL_DESIGN_PROCESS_DB, port=VT_MYSQL_PORT)
+        db = pymysql.connections.Connection(host=VT_MYSQL_HOST, user=VT_MYSQL_USER, password=VT_MYSQL_PASSWORD, database=VT_MYSQL_DESIGN_PROCESS_DB, port=int(VT_MYSQL_PORT))
         cursor = db.cursor(pymysql.cursors.DictCursor)
 
-        cursor.execute(f"SELECT * FROM ActivityRecord")
+        cursor.execute('SELECT * FROM ActivityRecord')
         records = cursor.fetchall()
         return jsonify({"success": True, "data": records})
     except Exception as e:
@@ -413,14 +495,14 @@ def getActivityRecordsForPeriod():
         db = None
         cursor = None
 
-        data = sanitizeJson(request.json)
+        data = request.json
         if not checkAdminCredentials(email=data.get('adminEmail'), token=data.get('token')):
             return jsonify({"success": False, "error": "Invalid Admin Credentials"})
 
-        db = pymysql.connections.Connection(host=VT_MYSQL_HOST, user=VT_MYSQL_USER, password=VT_MYSQL_PASSWORD, database=VT_MYSQL_DESIGN_PROCESS_DB, port=VT_MYSQL_PORT)
+        db = pymysql.connections.Connection(host=VT_MYSQL_HOST, user=VT_MYSQL_USER, password=VT_MYSQL_PASSWORD, database=VT_MYSQL_DESIGN_PROCESS_DB, port=int(VT_MYSQL_PORT))
         cursor = db.cursor(pymysql.cursors.DictCursor)
 
-        cursor.execute(f"SELECT * FROM ActivityRecord WHERE MeasurementPeriod = '{data.get('measurementPeriod')}'")
+        cursor.execute('SELECT * FROM ActivityRecord WHERE MeasurementPeriod = %s', (str(data.get('measurementPeriod')),))
         records = cursor.fetchall()
 
         return jsonify({"success": True, "data": records})
@@ -439,14 +521,14 @@ def getAllMeasurementPeriods():
         db = None
         cursor = None
 
-        data = sanitizeJson(request.json)
+        data = request.json
         if not checkAdminCredentials(email=data.get('adminEmail'), token=data.get('token')):
             return jsonify({"success": False, "error": "Invalid Admin Credentials"})
 
-        db = pymysql.connections.Connection(host=VT_MYSQL_HOST, user=VT_MYSQL_USER, password=VT_MYSQL_PASSWORD, database=VT_MYSQL_DESIGN_PROCESS_DB, port=VT_MYSQL_PORT)
+        db = pymysql.connections.Connection(host=VT_MYSQL_HOST, user=VT_MYSQL_USER, password=VT_MYSQL_PASSWORD, database=VT_MYSQL_DESIGN_PROCESS_DB, port=int(VT_MYSQL_PORT))
         cursor = db.cursor(pymysql.cursors.DictCursor)
 
-        cursor.execute(f"SELECT * FROM MeasurementPeriod")
+        cursor.execute('SELECT * FROM MeasurementPeriod')
         records = cursor.fetchall()
         return jsonify({"success": True, "data": records})
     except Exception as e:
@@ -464,14 +546,14 @@ def getAllMeasurementPeriodsForUser():
         db = None
         cursor = None
 
-        data = sanitizeJson(request.json)
+        data = request.json
         if not checkAdminCredentials(email=data.get('adminEmail'), token=data.get('token')):
             return jsonify({"success": False, "error": "Invalid Admin Credentials"})
         
-        db = pymysql.connections.Connection(host=VT_MYSQL_HOST, user=VT_MYSQL_USER, password=VT_MYSQL_PASSWORD, database=VT_MYSQL_DESIGN_PROCESS_DB, port=VT_MYSQL_PORT)
+        db = pymysql.connections.Connection(host=VT_MYSQL_HOST, user=VT_MYSQL_USER, password=VT_MYSQL_PASSWORD, database=VT_MYSQL_DESIGN_PROCESS_DB, port=int(VT_MYSQL_PORT))
         cursor = db.cursor(pymysql.cursors.DictCursor)
 
-        cursor.execute(f"SELECT * FROM MeasurementPeriod WHERE Email = '{data.get('email')}'")
+        cursor.execute('SELECT * FROM MeasurementPeriod WHERE Email = %s', (str(data.get('email')),))
         records = cursor.fetchall()
 
         return jsonify({"success": True, "data": records})
@@ -490,29 +572,29 @@ def getAllUserRecords():
         db = None
         cursor = None
 
-        data = sanitizeJson(request.json)
+        data = request.json
         if not checkAdminCredentials(email=data.get('adminEmail'), token=data.get('token')):
             return jsonify({"success": False, "error": "Invalid Admin Credentials"})
 
-        db = pymysql.connections.Connection(host=VT_MYSQL_HOST, user=VT_MYSQL_USER, password=VT_MYSQL_PASSWORD, database=VT_MYSQL_DESIGN_PROCESS_DB, port=VT_MYSQL_PORT)
+        db = pymysql.connections.Connection(host=VT_MYSQL_HOST, user=VT_MYSQL_USER, password=VT_MYSQL_PASSWORD, database=VT_MYSQL_DESIGN_PROCESS_DB, port=int(VT_MYSQL_PORT))
         cursor = db.cursor(pymysql.cursors.DictCursor)
 
         # TODO may want to apply a join / filter to only get users with at least one measurement period?
-        cursor.execute(f"SELECT Email, JoinedProjectDate, LeftProjectDate FROM User")
+        cursor.execute('SELECT Email, JoinedProjectDate, LeftProjectDate FROM User')
         users = cursor.fetchall()
         # For each user, pull all measurement periods and calculate latest, total hours, and total number of periods
         finalUsers = []
         for user in users:
             # add email, joined project date, and left project date to finalUsers in lowercase
             newUser = {'email': user['Email'], 'joinedProjectDate': user['JoinedProjectDate'], 'leftProjectDate': user['LeftProjectDate']}
-            cursor.execute(f"SELECT * FROM MeasurementPeriod WHERE Email = '{user['Email']}'")
+            cursor.execute('SELECT * FROM MeasurementPeriod WHERE Email = %s', (str(user['Email']),))
             periods = cursor.fetchall()
             newUser['numberOfPeriods'] = len(periods)
             totalHoursForUser = 0
             newUser['lastRecordedPeriodEndDate'] = None
             newUser['lastRecordedPeriodStartDate'] = None
             for period in periods:
-                # No need to iterate through every activity here thanks to totalDuration cursor.execute(f"SELECT * FROM ActivityRecord WHERE MeasurementPeriod = '{period['Id']}'")
+                # TotalDuration avoids fetching each individual activity.
                 # activities = cursor.fetchall()
                 # for activity in activities:
                 #     user['totalHours'] += activity['Duration']
@@ -541,17 +623,17 @@ def getMeasurementPeriodsInRange():
         db = None
         cursor = None
 
-        data = sanitizeJson(request.json)
+        data = request.json
         if not checkAdminCredentials(email=data.get('adminEmail'), token=data.get('token')):
             return jsonify({"success": False, "error": "Invalid Admin Credentials"})
         
-        db = pymysql.connections.Connection(host=VT_MYSQL_HOST, user=VT_MYSQL_USER, password=VT_MYSQL_PASSWORD, database=VT_MYSQL_DESIGN_PROCESS_DB, port=VT_MYSQL_PORT)
+        db = pymysql.connections.Connection(host=VT_MYSQL_HOST, user=VT_MYSQL_USER, password=VT_MYSQL_PASSWORD, database=VT_MYSQL_DESIGN_PROCESS_DB, port=int(VT_MYSQL_PORT))
         cursor = db.cursor(pymysql.cursors.DictCursor)
 
         earliestStartDate = data.get('earliestStartDate')
         latestStartDate = data.get('latestStartDate')
 
-        cursor.execute(f"SELECT * FROM MeasurementPeriod WHERE TotalDuration > 0 AND StartDate >= '{earliestStartDate}' AND StartDate <= '{latestStartDate}'")
+        cursor.execute('SELECT * FROM MeasurementPeriod WHERE TotalDuration > 0 AND StartDate >= %s AND StartDate <= %s', (str(earliestStartDate), str(latestStartDate)))
 
         records = cursor.fetchall()
 
@@ -574,16 +656,17 @@ def exitSurvey ():
         db = None
         cursor = None
 
-        data = sanitizeJson(request.json)
+        data = request.json
         
-        db = pymysql.connections.Connection(host=VT_MYSQL_HOST, user=VT_MYSQL_USER, password=VT_MYSQL_PASSWORD, database=VT_MYSQL_DESIGN_PROCESS_DB, port=VT_MYSQL_PORT)
+        db = pymysql.connections.Connection(host=VT_MYSQL_HOST, user=VT_MYSQL_USER, password=VT_MYSQL_PASSWORD, database=VT_MYSQL_DESIGN_PROCESS_DB, port=int(VT_MYSQL_PORT))
         cursor = db.cursor(pymysql.cursors.DictCursor)
     
         name = data.get("name")
         email = data.get("email")
 
-        sqlString = f"INSERT INTO ExitSurvey (Username, Email) VALUES ('{name}', '{email}')"
-        cursor.execute(sqlString)
+        sqlString = 'INSERT INTO ExitSurvey (Username, Email) VALUES (%s, %s)'
+        sqlParams = (str(name), str(email))
+        cursor.execute(sqlString, sqlParams)
         db.commit()
 
         return jsonify({"success": True, "message": "good job"})
@@ -607,16 +690,16 @@ def checkDuplicateMeasurementPeriod():
         db = None
         cursor = None
 
-        data = sanitizeJson(request.json)
+        data = request.json
 
-        db = pymysql.connections.Connection(host=VT_MYSQL_HOST, user=VT_MYSQL_USER, password=VT_MYSQL_PASSWORD, database=VT_MYSQL_DESIGN_PROCESS_DB, port=VT_MYSQL_PORT)
+        db = pymysql.connections.Connection(host=VT_MYSQL_HOST, user=VT_MYSQL_USER, password=VT_MYSQL_PASSWORD, database=VT_MYSQL_DESIGN_PROCESS_DB, port=int(VT_MYSQL_PORT))
         cursor = db.cursor(pymysql.cursors.DictCursor)
 
         email = data.get('email')
         startDate = data.get('startDate')
         endDate = data.get('endDate')
 
-        cursor.execute(f"SELECT * FROM MeasurementPeriod WHERE Email = '{email}' AND StartDate = '{startDate}' AND EndDate = '{endDate}'")
+        cursor.execute('SELECT * FROM MeasurementPeriod WHERE Email = %s AND StartDate = %s AND EndDate = %s', (str(email), str(startDate), str(endDate)))
         existingRecord = cursor.fetchone()
 
         isDuplicate = False
@@ -639,15 +722,15 @@ def leaveProject():
         db = None
         cursor = None
 
-        data = sanitizeJson(request.json)
+        data = request.json
 
-        db = pymysql.connections.Connection(host=VT_MYSQL_HOST, user=VT_MYSQL_USER, password=VT_MYSQL_PASSWORD, database=VT_MYSQL_DESIGN_PROCESS_DB, port=VT_MYSQL_PORT)
+        db = pymysql.connections.Connection(host=VT_MYSQL_HOST, user=VT_MYSQL_USER, password=VT_MYSQL_PASSWORD, database=VT_MYSQL_DESIGN_PROCESS_DB, port=int(VT_MYSQL_PORT))
         cursor = db.cursor(pymysql.cursors.DictCursor)
 
         email = data.get('email')
         leaveProjectDate = data.get('leaveProjectDate')
 
-        cursor.execute(f"UPDATE User SET LeftProjectDate = '{leaveProjectDate}' WHERE Email = '{email}'")
+        cursor.execute('UPDATE User SET LeftProjectDate = %s WHERE Email = %s', (str(leaveProjectDate), str(email)))
         db.commit()
 
         return jsonify({"success": True})
@@ -665,8 +748,8 @@ def leaveProject():
 '''
 Using pymysql cursor:
 cursor = db.cursor(pymysql.cursors.DictCursor)
-sqlString = f"SELECT * FROM User WHERE Email = '{variable}' AND Password = '{variable2}'"
-cursor.execute(sqlString)
+sqlString = "SELECT * FROM User WHERE Email = %s AND Password = %s"
+cursor.execute(sqlString, (variable, variable2))
 oneValue = cursor.fetchone()
 allValues = cursor.fetchall()
 db.commit() # This will persist changes if inputing / manipulating db and not just grabbing a value

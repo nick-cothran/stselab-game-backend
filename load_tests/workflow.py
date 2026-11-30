@@ -602,14 +602,13 @@ class GameUser(HttpUser):
         self.sleep("dice_choice")
         self.sleep("dice_reason")
         payload=dice_payload(self.rng,self.player_id,onboarding)
-        self.request("player/diceResult",payload,critical=True)
+        result=self.request("player/diceResult",payload,critical=True)
         if not onboarding:
             self.sleep("offboarding_questions")
             payload.update({key:reasoning(self.rng) for key in
                             ("finalReasoning","reasoning2","reasoning3","reasoning4","reasoning5")})
-            # This second INSERT is what the current second-modal Continue does.
-            # That click unmounts the modal without awaiting saveAndContinue().
-            self.pending.spawn(self.save_background,"player/diceResult",payload)
+            payload['diceResultId']=result['diceResultId']
+            self.request("player/diceResult",payload,critical=True)
 
     def golf(self, round_number):
         self.sleep("practice" if round_number in (1,3) else "golf_choice")
@@ -732,7 +731,7 @@ class GameUser(HttpUser):
             self.post("session/jumptoarmmission",sessionId=self.session.join_code)
             expected=11  # Handler returns 1 here; frontend ignores that value.
         else:
-            self.post("session/advance",sessionId=self.session.join_code)
+            self.post("session/advance",sessionId=self.session.join_code,expectedRound=stage)
             expected=stage+1
         self.session.transitions.append({"from":stage,"to":expected,"elapsed":time.monotonic()-self.session.started})
         self.note("host_advance",expected_round=expected)

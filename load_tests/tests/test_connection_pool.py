@@ -131,6 +131,7 @@ class ConnectionPoolTests(unittest.TestCase):
             def close(self):raise RuntimeError("Injected cursor-close failure")
         class Connection:
             def cursor(self,*args):return Cursor()
+            def rollback(self):pass
             def close(self):closed.append(True)
         namespace={"get_game_connection":Connection,"request":SimpleNamespace(json={}),
                    "jsonify":lambda data:data,
@@ -142,6 +143,7 @@ class ConnectionPoolTests(unittest.TestCase):
             for node in functions:
                 if node.name.startswith("_"):continue
                 with self.subTest(handler=node.name),patch("builtins.print"):
+                    namespace['request'].json = {'sessionId': 1234, 'expectedRound': 0, 'name': 'Host', 'color': 'blue', 'joinCode': 1234}
                     before=len(closed)
                     try:namespace[node.name]()
                     except RuntimeError as exc:
@@ -165,6 +167,7 @@ class PoolConfigurationTests(unittest.TestCase):
         self.assertEqual(options["pool_timeout"],5)
         self.assertTrue(options["pool_pre_ping"])
         self.assertEqual(options["pool_reset_on_return"],"rollback")
+        self.assertEqual(options["connect_args"], {"connect_timeout": 5, "read_timeout": 20, "write_timeout": 20})
 
     def test_invalid_pool_limits_fail_before_creating_an_engine(self):
         secrets=SimpleNamespace(VT_MYSQL_HOST="127.0.0.1",VT_MYSQL_PORT=3306,
