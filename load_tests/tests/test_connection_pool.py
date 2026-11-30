@@ -167,6 +167,7 @@ class PoolConfigurationTests(unittest.TestCase):
         self.assertEqual(options["pool_timeout"],5)
         self.assertTrue(options["pool_pre_ping"])
         self.assertEqual(options["pool_reset_on_return"],"rollback")
+        self.assertEqual(options["connect_args"], {"connect_timeout": 5, "read_timeout": 20, "write_timeout": 20})
 
     def test_invalid_pool_limits_fail_before_creating_an_engine(self):
         secrets=SimpleNamespace(VT_MYSQL_HOST="127.0.0.1",VT_MYSQL_PORT=3306,

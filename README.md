@@ -91,6 +91,8 @@ Defaults are 16 connections **per server process**, zero overflow, a five-second
 
 Pools are created lazily and reset after a Unix fork without closing the parent's connections. Exhaustion raises a timeout through the existing endpoint error handling; database queries and writes are not automatically replayed. The pool wait timeout is not a query-execution timeout. Restart the backend after changing pool settings. Keep the HTTP server, polling model, database starting data, and load-test settings fixed when comparing pooling performance.
 
+Game database connections also use a 5-second connection timeout and 20-second socket read and write timeouts. These bound socket inactivity; they are not guaranteed total transaction deadlines. A timeout during a write does not establish whether the server committed it. Scored-round retries must retain their original payload; other writes may require checking the saved data before retrying.
+
 Optional local verification dependencies and commands, from `backend`:
 
 ```bash

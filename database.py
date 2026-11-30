@@ -26,6 +26,7 @@ def _create_game_engine():
                    host=VT_MYSQL_HOST, port=int(VT_MYSQL_PORT), database=VT_MYSQL_STSELAB_DB),
         pool_size=size, max_overflow=0, pool_timeout=timeout,
         pool_pre_ping=True, pool_recycle=recycle, pool_reset_on_return="rollback",
+        connect_args={"connect_timeout": 5, "read_timeout": 20, "write_timeout": 20},
     )
 
 

@@ -214,6 +214,83 @@ class MySQLGameIntegrationTests(unittest.TestCase):
         self.assertTrue(all(result.get('success') for result in results), results)
         self.assertEqual(self.rows('SELECT COUNT(*) FROM ArmRoundResult WHERE PlayerId = %s AND Round = %s', (str(host['playerId']), 12))[0][0], 1)
 
+    def test_many_different_players_can_save_concurrently(self):
+        host = self.host()
+        players = [str(uuid.uuid4()) for _ in range(30)]
+        with self.connect() as connection, connection.cursor() as cursor:
+            cursor.executemany('INSERT INTO PlayerBrief (Id, Name, Color, SessionId) VALUES (%s, %s, %s, %s)',
+                               [(player, 'Test', 'blue', host['joinCode']) for player in players])
+            connection.commit()
+
+        for endpoint, table, data in (
+            ('/player/roundResult', 'RoundResult', {'round': 6, 'shots': 4, 'cost': 100, 'solverOne': 1,
+                                                   'architecture': 'h', 'score': 42,
+                                                   'customPerformanceWeight': 50, 'reasoning': 'test'}),
+            ('/player/armRoundResult', 'ArmRoundResult', {'round': 12, 'weight': 200, 'cost': 100,
+                                                         'solverOne': 1, 'architecture': 'h', 'score': 42}),
+        ):
+            with self.subTest(endpoint=endpoint):
+                barrier = threading.Barrier(len(players), timeout=15)
+                def submit(player):
+                    with self.app.test_client() as client:
+                        barrier.wait()
+                        return client.post(endpoint, json={**data, 'playerId': player}).get_json()
+                with ThreadPoolExecutor(max_workers=len(players)) as executor:
+                    responses = list(executor.map(submit, players))
+                self.assertTrue(all(response.get('success') for response in responses), responses)
+                placeholders = ', '.join(['%s'] * len(players))
+                counts = self.rows(f'SELECT PlayerId, COUNT(*) FROM {table} WHERE PlayerId IN ({placeholders}) GROUP BY PlayerId', tuple(players))
+                self.assertEqual(len(counts), len(players))
+                self.assertTrue(all(count == 1 for _, count in counts), counts)
+
+    def test_concurrent_conflicting_retries_keep_the_first_saved_golf_result(self):
+        host = self.host()
+        payload = {'playerId': str(host['playerId']), 'round': 6, 'shots': 4, 'cost': 100,
+                   'solverOne': 1, 'architecture': 'h', 'score': 42,
+                   'customPerformanceWeight': 50, 'reasoning': 'answer'}
+        barrier = threading.Barrier(2, timeout=10)
+        def submit(shots):
+            with self.app.test_client() as client:
+                barrier.wait()
+                return client.post('/player/roundResult', json={**payload, 'shots': shots}).get_json()
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            responses = list(executor.map(submit, (4, 9)))
+        self.assertEqual(sum(bool(response.get('success')) for response in responses), 1, responses)
+        self.assertEqual(sum(bool(response.get('conflict')) for response in responses), 1, responses)
+        self.assertEqual(len(self.rows('SELECT Shots FROM RoundResult WHERE PlayerId = %s AND Round = %s',
+                                       (str(host['playerId']), 6))), 1)
+
+    def test_same_player_retries_use_fresh_snapshots_from_pool(self):
+        from sqlalchemy import create_engine
+        import users
+        host = self.host()
+        payload = {'playerId': str(host['playerId']), 'round': 6, 'shots': 4, 'cost': 100,
+                   'solverOne': 1, 'architecture': 'h', 'score': 42,
+                   'customPerformanceWeight': 50, 'reasoning': 'answer'}
+        engine = create_engine('mysql+pymysql://', creator=self.connect, pool_size=2,
+                               max_overflow=0, pool_reset_on_return='rollback')
+        self.addCleanup(engine.dispose)
+        # An old connection previously used for a consistent read must not
+        # carry that snapshot into the next borrow from the pool.
+        conn = engine.raw_connection()
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute('SELECT COUNT(*) FROM RoundResult')
+                cursor.fetchone()
+        finally:
+            conn.close()
+        barrier = threading.Barrier(2, timeout=10)
+        def submit(_):
+            with self.app.test_client() as client:
+                barrier.wait()
+                return client.post('/player/roundResult', json=payload).get_json()
+        with patch.object(users, 'get_game_connection', engine.raw_connection):
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                responses = list(executor.map(submit, range(2)))
+        self.assertTrue(all(response.get('success') for response in responses), responses)
+        self.assertEqual(self.rows('SELECT COUNT(*) FROM RoundResult WHERE PlayerId = %s AND Round = %s',
+                                   (str(host['playerId']), 6))[0][0], 1)
+
     def test_retry_after_lost_response_does_not_duplicate_golf_result(self):
         host = self.host()
         payload = {'playerId': str(host['playerId']), 'round': 6, 'shots': 4, 'cost': 100,

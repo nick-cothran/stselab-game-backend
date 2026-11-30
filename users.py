@@ -166,8 +166,11 @@ def _saveRoundOnce(cursor, player_id, round_number, table, columns, values):
     cursor.execute('SELECT Id FROM PlayerBrief WHERE Id = %s FOR UPDATE', (str(player_id),))
     if cursor.fetchone() is None:
         return {'error': 'Player not found'}
-    # Table and column names are fixed by the two callers below, never request data.
-    cursor.execute(f"SELECT {', '.join(columns)} FROM {table} WHERE PlayerId = %s AND Round = %s ORDER BY Id LIMIT 1 FOR UPDATE",
+    # This must be the transaction's first consistent read, after acquiring the
+    # player lock: under REPEATABLE READ it sees the preceding writer's commit.
+    # A locking read here takes gap locks and deadlocks unrelated players.
+    # Table and column names are fixed by the callers, never request data.
+    cursor.execute(f"SELECT {', '.join(columns)} FROM {table} WHERE PlayerId = %s AND Round = %s ORDER BY Id LIMIT 1",
                    (str(player_id), str(round_number)))
     existing = cursor.fetchone()
     if existing is not None:
