@@ -10,6 +10,7 @@ from flask import (request, jsonify)
 import pymysql
 import pymysql.cursors
 from database import get_game_connection
+from onboarding import requires_onboarding
 
 # Registration writes both player records using the same connection and transaction.
 def _insertPlayer(cursor, playerId, joinCode, data):
@@ -72,7 +73,8 @@ def host():
         playerId = uuid.uuid4()
         _insertPlayer(cursor, playerId, joinCode, data)
         db.commit()
-        return jsonify({"success": True, "joinCode": joinCode, "playerId": playerId})
+        return jsonify({"success": True, "joinCode": joinCode, "playerId": playerId,
+                        "requiresOnboarding": requires_onboarding(playerId)})
     except Exception as e:
         if db is not None:
             db.rollback()
@@ -104,7 +106,8 @@ def join():
         playerId = uuid.uuid4()
         _insertPlayer(cursor, playerId, joinCode, data)
         db.commit()
-        return jsonify({"success": True, "playerId": playerId})
+        return jsonify({"success": True, "playerId": playerId,
+                        "requiresOnboarding": requires_onboarding(playerId)})
     except Exception as e:
         if db is not None:
             db.rollback()

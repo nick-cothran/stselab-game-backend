@@ -50,6 +50,22 @@ class GameCorrectnessTests(unittest.TestCase):
                 row = self.backend.db.execute(f'SELECT Id FROM {table} WHERE Id = ?', (str(player),)).fetchone()
                 self.assertIsNotNone(row, f'{table} missing player')
 
+    def test_host_and_join_receive_the_same_assignment_as_the_roster(self):
+        host = self.register_host()
+        data = registration(random.Random(2), 'test', 1)
+        data['joinCode'] = host['joinCode']
+        player = self.client.post('/player/join', json=data).get_json()
+        self.assertTrue(player.get('success'), player)
+
+        roster = self.client.post('/session/players', json={'sessionId': host['joinCode']}).get_json()
+        self.assertTrue(roster.get('success'), roster)
+        self.assertIs(host['requiresOnboarding'], True)
+        self.assertIs(player['requiresOnboarding'], False)
+        self.assertEqual({row['id']: row['requiresOnboarding'] for row in roster['players']}, {
+            host['playerId']: True,
+            player['playerId']: False,
+        })
+
     def test_host_accepts_apostrophes_and_preserves_name(self):
         data = registration(random.Random(1), 'test', 0)
         data['name'] = "O'Brien"

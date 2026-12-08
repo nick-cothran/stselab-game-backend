@@ -26,8 +26,7 @@ def seed_mixed_records(db):
     insert(db,"PlayerBrief",Id="outsider",Name="Other session",SessionId=222222)
     insert(db,"PlayerBrief",Id="departed",Name="Left session",SessionId=None)
 
-    # Existing behavior treats any dice record, including offboarding, as completion.
-    for player,onboarding in (("player-1",0),("player-2",1),("player-2",0),
+    for player,onboarding in (("player-0",0),("player-1",0),("player-2",1),("player-2",1),("player-2",0),
                               ("outsider",1),("departed",1)):
         insert(db,"DiceResult",PlayerId=player,Onboarding=onboarding)
     for player in ("player-1","player-1","player-3","outsider","departed"):
@@ -82,10 +81,30 @@ class BatchedQueryTests(unittest.TestCase):
         seed_mixed_records(self.backend.db)
         fixtures=json.loads(FIXTURE.read_text(encoding="utf-8"))
         for case in fixtures["cases"]:
+            # The successful players response has a new contract, covered below.
+            if case["endpoint"] == "players" and case["response"].get("success"):
+                continue
             with self.subTest(endpoint=case["endpoint"],payload=case["payload"]):
                 response=self.client.post("/session/"+case["endpoint"],json=case["payload"])
                 self.assertEqual(response.status_code,200)
                 self.assertEqual(response.get_json(),case["response"])
+
+    def test_player_roster_reports_assignment_and_counts_only_onboarding_results(self):
+        seed_mixed_records(self.backend.db)
+        body = self.client.post('/session/players', json={'sessionId': 111111}).get_json()
+        self.assertTrue(body.get('success'), body)
+        self.assertEqual(body['completedOnboarding'], ['player-2'])
+        players = {player['id']: player for player in body['players']}
+        self.assertEqual(set(players), {'player-0', 'player-1', 'player-2', 'player-3'})
+        self.assertEqual({
+            player_id: (player['requiresOnboarding'], player['completedOnboarding'])
+            for player_id, player in players.items()
+        }, {
+            'player-0': (True, False),   # Assigned, but only played offboarding.
+            'player-1': (False, False), # Exempt, but played offboarding.
+            'player-2': (True, True),   # Assigned, with two onboarding records.
+            'player-3': (False, False),
+        })
 
     def test_query_count_is_constant_at_one_five_one_hundred_and_five_hundred_players(self):
         for count in (1,5,100,500):
