@@ -7,6 +7,7 @@ from flask import (request, jsonify)
 import pymysql
 import pymysql.cursors
 from database import get_game_connection
+from onboarding import requires_onboarding
 
 
 def _playerRecords(cursor, players, table, condition="", parameters=(), presenceOnly=False):
@@ -103,19 +104,23 @@ def playersInSession():
         if not players:
             return jsonify({"error": "Players not found"})
         
-        # Only presence matters, so duplicate dice records need not be transferred.
-        diceByPlayer = _playerRecords(cursor, players, 'DiceResult', presenceOnly=True)
+        # Count one completion per player, and only from the onboarding roll.
+        diceByPlayer = _playerRecords(cursor, players, 'DiceResult',
+                                      ' AND r.Onboarding = %s', (1,), presenceOnly=True)
 
         # Save array of all players in the session
         playerList = []
         completedOnboarding = []
         for player in players:
-            # Check for players that have finished the onboarding Dice game
-            didCompleteOnboarding = str(player['Id']) in diceByPlayer
+            player_id = str(player['Id'])
+            didCompleteOnboarding = player_id in diceByPlayer
             if didCompleteOnboarding:
-                completedOnboarding.append(str(player['Id']))
-            # Save player information
-            playerList.append({"id": player['Id'], "name": player['Name'], "color": player['Color'], "completedOnboarding": didCompleteOnboarding})
+                completedOnboarding.append(player_id)
+            playerList.append({
+                "id": player['Id'], "name": player['Name'], "color": player['Color'],
+                "requiresOnboarding": requires_onboarding(player_id),
+                "completedOnboarding": didCompleteOnboarding,
+            })
 
         return jsonify({"success": True, "players": playerList, "completedOnboarding": completedOnboarding})
     except Exception as e:

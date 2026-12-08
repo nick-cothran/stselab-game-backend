@@ -115,7 +115,7 @@ class BackendAdapter:
                                                cursors=SimpleNamespace(DictCursor=object)))
         namespace.update({k:None for k in ("VT_MYSQL_HOST","VT_MYSQL_USER","VT_MYSQL_PASSWORD",
                                          "VT_MYSQL_STSELAB_DB","VT_MYSQL_PORT")})
-        for name in ("users.py","session.py"):
+        for name in ("onboarding.py","users.py","session.py"):
             tree=ast.parse((backend/name).read_text(encoding="utf-8"))
             definitions=ast.Module(body=[n for n in tree.body if isinstance(n,ast.FunctionDef)],type_ignores=[])
             exec(compile(definitions,str(backend/name),"exec"),namespace)
